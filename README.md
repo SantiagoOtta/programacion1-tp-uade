@@ -5,6 +5,27 @@
 </p>
 
 ---
+## 🛠 Stack
+
+![Python](https://img.shields.io/badge/Python-3.x-blue?logo=python)
+![JSON](https://img.shields.io/badge/Persistencia-JSON-lightgrey)
+![pytest](https://img.shields.io/badge/Tests-pytest-green)
+
+## ⚙️ Instalación y uso
+
+**Requisitos:** Python 3.x
+
+```bash
+# Clonar el repositorio
+git clone https://github.com/SantiagoOtta/programacion1-tp-uade.git
+cd programacion1-tp-uade
+
+# Ejecutar el sistema
+python main.py
+
+# Correr los tests
+pytest
+```
 
 ## Integrantes
 
