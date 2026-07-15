@@ -8,8 +8,8 @@ from consultas.validacion.index import (
     generar_codigo_reserva,
     validar_nombre,
 )
-from consultas.visualizacion.index import mostrar_estacionamiento
-from gestion.index import seleccionar_plaza_por_codigo, generar_mapa_plazas
+from consultas.visualizacion.index import mostrar_estacionamiento, generar_letras_columnas
+from gestion.index import seleccionar_plaza_por_codigo
 from ui.index import limpiar_pantalla, lista_modificar_reserva
 from logs.index import escribir_log
 from time import sleep
@@ -299,6 +299,7 @@ def modificar_reserva(reservas, reservas_clientes, matriz):
                     reserva["fila"] = nueva_fila
                     reserva["columna"] = nueva_columna
                     matriz[nueva_fila][nueva_columna] = ESTADO_RESERVADA
+                    escribir_log(f"Plaza de la reserva {codigo_buscar} modificada a {plaza}")
                     print("Plaza de la reserva modificada correctamente.")
                     continue
                 
@@ -315,6 +316,7 @@ def modificar_reserva(reservas, reservas_clientes, matriz):
                             print("Patente inválida.")
                             continue
                         reserva["patente"] = nueva_patente
+                        escribir_log(f"Patente de la reserva {codigo_buscar} modificada a {nueva_patente}")
                         print("Patente modificada correctamente.")
                         continue
 
@@ -330,6 +332,7 @@ def modificar_reserva(reservas, reservas_clientes, matriz):
                             )
 
                         reserva["nombre"] = nuevo_nombre
+                        escribir_log(f"Nombre de la reserva {codigo_buscar} modificado a {nuevo_nombre}")
                         print("Nombre modificado correctamente.")
                         continue
 
@@ -343,6 +346,7 @@ def modificar_reserva(reservas, reservas_clientes, matriz):
                             nuevo_dni = input("Ingrese nuevo DNI: ").strip()
 
                         reserva["dni_cliente"] = nuevo_dni
+                        escribir_log(f"DNI de la reserva {codigo_buscar} modificado a {nuevo_dni}")
                         print("DNI modificado correctamente.")
                         continue
 
@@ -358,6 +362,7 @@ def modificar_reserva(reservas, reservas_clientes, matriz):
                             ).strip()
 
                         reserva["numero_telefono"] = nuevo_telefono
+                        escribir_log(f"Teléfono de la reserva {codigo_buscar} modificado a {nuevo_telefono}")
                         print("Teléfono modificado correctamente.")
                         continue
 
@@ -382,6 +387,7 @@ def modificar_reserva(reservas, reservas_clientes, matriz):
                             print("Las nuevas fechas generan un conflicto con otra reserva.")
                             continue
                         reserva["fecha_ingreso"] = nueva_fecha
+                        escribir_log(f"Fecha de ingreso de la reserva {codigo_buscar} modificada a {nueva_fecha}")
                         print("Fecha de ingreso modificada correctamente.")
                         continue
 
@@ -406,6 +412,7 @@ def modificar_reserva(reservas, reservas_clientes, matriz):
                             print("Las nuevas fechas generan un conflicto con otra reserva.")
                             continue
                         reserva["fecha_salida"] = nueva_fecha
+                        escribir_log(f"Fecha de salida de la reserva {codigo_buscar} modificada a {nueva_fecha}")
                         print("Fecha de salida modificada correctamente.")
                         continue
 
@@ -424,6 +431,7 @@ def modificar_reserva(reservas, reservas_clientes, matriz):
                                 .strip()
                             )
                         reserva["tipo_vehiculo"] = nuevo_tipo_vehiculo
+                        escribir_log(f"Tipo de vehículo de la reserva {codigo_buscar} modificado a {nuevo_tipo_vehiculo}")
                         print("Tipo de vehículo modificado correctamente.")
                         continue
 
@@ -439,7 +447,7 @@ def lista_reservas_activas(reservas, matriz):
     """
     limpiar_pantalla()
 
-    mapa_plazas = generar_mapa_plazas(matriz)
+    letras_columnas = generar_letras_columnas(matriz)
 
     print("=" * 32)
     print("\tReservas activas")
@@ -454,9 +462,10 @@ def lista_reservas_activas(reservas, matriz):
         hay_activas = True
         codigo_plaza = "Sin asignar"
 
-        for codigo, coordenadas in mapa_plazas.items():
-            if coordenadas == (reserva["fila"], reserva["columna"]):
-                codigo_plaza = codigo
+        if "fila" in reserva and "columna" in reserva:
+            letra_columna = letras_columnas.get(reserva["columna"])
+            if letra_columna is not None:
+                codigo_plaza = f"{reserva['fila'] + 1}{letra_columna}"
 
         print(f"Reserva #{i + 1}")
         print(f"Código: {reserva.get('codigo', 'Sin dato')}")
@@ -541,7 +550,7 @@ def buscar_reserva_por_cliente(reservas, reservas_clientes, clientes, matriz):
         print("\nNo se encontraron reservas para ese cliente.")
         return
 
-    mapa_plazas = generar_mapa_plazas(matriz)
+    letras_columnas = generar_letras_columnas(matriz)
 
     print("\nReservas encontradas:\n")
 
@@ -552,9 +561,9 @@ def buscar_reserva_por_cliente(reservas, reservas_clientes, clientes, matriz):
         codigo_plaza = "Sin asignar"
 
         if "fila" in reserva and "columna" in reserva:
-            for codigo, coordenadas in mapa_plazas.items():
-                if coordenadas == (reserva["fila"], reserva["columna"]):
-                    codigo_plaza = codigo
+            letra_columna = letras_columnas.get(reserva["columna"])
+            if letra_columna is not None:
+                codigo_plaza = f"{reserva['fila'] + 1}{letra_columna}"
 
         print(f"Reserva #{i + 1}")
         print(f"Patente: {reserva.get('patente', 'Sin dato')}")
@@ -585,15 +594,17 @@ def buscar_reserva_por_cliente(reservas, reservas_clientes, clientes, matriz):
         print("-" * 30)
 
 
-def buscar_cliente_por_dni(clientes, dni):
+def buscar_cliente_por_dni(clientes, dni, indice=0):
     """
     Busca un cliente por DNI dentro de la lista de clientes.
     """
-    for cliente in clientes:
-        if cliente["dni"] == dni:
-            return cliente
+    if indice >= len(clientes):
+        return None
 
-    return None
+    if clientes[indice]["dni"] == dni:
+        return clientes[indice]
+
+    return buscar_cliente_por_dni(clientes, dni, indice + 1)
 
 
 def registrar_cliente_si_no_existe(clientes, nombre, dni, numero_telefono):
@@ -642,32 +653,46 @@ def lista_reservas_clientes(reservas):
 
 def ordenar_reservas_fechas(reservas):
     """
-    Ordena las reservas por fecha de ingreso, de menor a mayor.
+    Ordena las reservas por fecha de ingreso, de menor a mayor,
+    utilizando recursividad.
     """
+    
+    if len(reservas) <= 1:
+        return reservas[:]
 
     reservas_ordenadas = reservas[:]
 
-    for i in range(len(reservas_ordenadas) - 1):
-        for j in range(i + 1, len(reservas_ordenadas)):
+    
+    posicion_menor = 0
 
-            if (
-                reservas_ordenadas[i]["fecha_ingreso"]
-                > reservas_ordenadas[j]["fecha_ingreso"]
-            ):
+    for i in range(1, len(reservas_ordenadas)):
+        if (
+            reservas_ordenadas[i]["fecha_ingreso"]
+            < reservas_ordenadas[posicion_menor]["fecha_ingreso"]
+        ):
+            posicion_menor = i
 
-                aux = reservas_ordenadas[i]
-                reservas_ordenadas[i] = reservas_ordenadas[j]
-                reservas_ordenadas[j] = aux
+   
+    reserva_menor = reservas_ordenadas[posicion_menor]
 
-    return reservas_ordenadas
+    
+    reservas_restantes = (
+        reservas_ordenadas[:posicion_menor]
+        + reservas_ordenadas[posicion_menor + 1:]
+    )
+
+    return [reserva_menor] + ordenar_reservas_fechas(reservas_restantes)
 
 
 def filtrar_por_fecha(reservas, fecha):
     """
     Devuelve reservas que comienzan en la fecha indicada.
     """
-
-    return list(filter(lambda reserva: reserva["fecha_ingreso"] == fecha, reservas))
+    if not reservas:
+        return []
+    if reservas[0]["fecha_ingreso"] == fecha:
+        return [reservas[0]] + filtrar_por_fecha(reservas[1:], fecha)
+    return filtrar_por_fecha(reservas[1:], fecha)
 
 
 def filtrar_rango_fechas(reservas, fecha_ingreso, fecha_salida):

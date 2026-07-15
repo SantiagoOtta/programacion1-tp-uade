@@ -1,13 +1,27 @@
 from datetime import datetime
 import math
-from consultas.constantes.index import TIPO_VEHICULO, MULTIPLICADORES_TARIFA, ESTADO_LIBRE, ESTADO_PASILLO, ESTADO_VACIO, ESTADO_OCUPADO, ESTADO_RESERVADA
+import re
+from consultas.constantes.index import (
+    TIPO_VEHICULO, 
+    MULTIPLICADORES_TARIFA, 
+    ESTADO_LIBRE, 
+    ESTADO_PASILLO, 
+    ESTADO_VACIO, 
+    ESTADO_OCUPADO, 
+    ESTADO_RESERVADA,
+) 
 from consultas.validacion.index import validar_entero, validar_patente
-from consultas.visualizacion.index import mostrar_estacionamiento
+from consultas.visualizacion.index import (
+    mostrar_estacionamiento, 
+    generar_letras_columnas, 
+    es_plaza_real,
+)
 from ui.index import (
     limpiar_pantalla,
     lista_crear_estacionamiento,
     lista_modificar_estado_plaza,
 )
+from logs.index import escribir_log
 
 
 def crear_estacionamiento():
@@ -30,19 +44,27 @@ def crear_estacionamiento():
 
     match opcion:
         case 1:
-            return crear_estacionamiento_rectangular()
+            estacionamiento = crear_estacionamiento_rectangular()
+            tipo = "rectangular"
 
         case 2:
             cantidad_plazas = validar_entero("\nCantidad de plazas: ", 1)
-            return crear_estacionamiento_dos_columnas(cantidad_plazas)
+            estacionamiento = crear_estacionamiento_dos_columnas(cantidad_plazas)
+            tipo = "de dos columnas"
 
         case 3:
             cantidad_plazas = validar_entero("\nCantidad de plazas: ", 1)
-            return crear_estacionamiento_doble_pasillo(cantidad_plazas)
+            estacionamiento = crear_estacionamiento_doble_pasillo(cantidad_plazas)
+            tipo = "de doble pasillo"
 
         case 4:
             cantidad_plazas = validar_entero("\nCantidad de plazas: ", 1)
-            return crear_estacionamiento_en_u(cantidad_plazas)
+            estacionamiento = crear_estacionamiento_en_u(cantidad_plazas)
+            tipo = "en U"            
+
+    escribir_log(f"Se modificó el estacionamiento a un estacionamiento {tipo}")
+
+    return estacionamiento
 
 
 def crear_estacionamiento_rectangular():
@@ -193,78 +215,47 @@ def crear_estacionamiento_en_u(cantidad_plazas):
     return matriz
 
 
-def generar_mapa_plazas(matriz):
-    """
-    Genera un diccionario que relaciona códigos de plaza con coordenadas reales.
-
-    Ejemplo:
-    {
-        "P1": (0, 0),
-        "P2": (0, 2),
-        "P3": (1, 0)
-    }
-    """
-    mapa_plazas = {}
-    numero_plaza = 1
-
-    for fila in range(len(matriz)):
-        for columna in range(len(matriz[fila])):
-            if (
-                matriz[fila][columna] != ESTADO_PASILLO
-                and matriz[fila][columna] != ESTADO_VACIO
-            ):
-                codigo = f"P{numero_plaza}"
-                mapa_plazas[codigo] = (fila, columna)
-                numero_plaza += 1
-
-    return mapa_plazas
-
-
-def mostrar_codigos_plazas(matriz):
-    """
-    Muestra el estacionamiento usando códigos de plaza.
-
-    Las plazas reales se muestran como P1, P2, P3, etc.
-    Los pasillos se muestran como PASILLO.
-    Los espacios vacíos se muestran como VACIO.
-    """
-    mapa_plazas = generar_mapa_plazas(matriz)
-
-    for fila in range(len(matriz)):
-        for columna in range(len(matriz[fila])):
-            codigo_encontrado = None
-
-            for codigo, coordenadas in mapa_plazas.items():
-                if coordenadas == (fila, columna):
-                    codigo_encontrado = codigo
-
-            if codigo_encontrado is not None:
-                print(codigo_encontrado, end=" ")
-            else:
-                print(matriz[fila][columna], end=" ")
-
-        print()
-
-
 def seleccionar_plaza_por_codigo(matriz):
     """
-    Permite seleccionar una plaza ingresando un código como P1, P2 o P3.
-
-    Retorna la fila y columna correspondiente.
-    Si el código no existe, retorna None.
+    Muestra el estacionamiento con mostrar_estacionamiento() y permite
+    seleccionar una plaza ingresando un código compuesto por el número
+    de fila seguido de la letra de columna (ej: 1B, 2A, 3C), tal como
+    se ve en la grilla mostrada.
+ 
+    Retorna la tupla (fila, columna) si el código es válido y corresponde
+    a una plaza real. Si el código es inválido o no corresponde a una
+    plaza, retorna None.
     """
-    mapa_plazas = generar_mapa_plazas(matriz)
-
-    print("\nCódigos de plazas disponibles:\n")
-    mostrar_codigos_plazas(matriz)
-
-    codigo = input("\nIngrese el código de plaza: ").upper().strip()
-
-    if codigo not in mapa_plazas:
+    mostrar_estacionamiento(matriz)
+ 
+    letras_columnas = generar_letras_columnas(matriz)
+    letras_a_columna = {letra: columna for columna, letra in letras_columnas.items()}
+ 
+    codigo = input("\nIngrese el código de plaza (ej: 1B): ").upper().strip()
+ 
+    coincidencia = re.fullmatch(r"(\d+)([A-Z]+)", codigo)
+ 
+    if coincidencia is None:
+        print("Formato de código inválido. Use número de fila + letra de columna (ej: 1B).")
+        return None
+ 
+    numero_fila, letra_columna = coincidencia.groups()
+    fila = int(numero_fila) - 1
+    columna = letras_a_columna.get(letra_columna)
+ 
+    if fila < 0 or fila >= len(matriz):
         print("El código de plaza ingresado no existe.")
         return None
-
-    return mapa_plazas[codigo]
+ 
+    if columna is None or columna >= len(matriz[fila]):
+        print("El código de plaza ingresado no existe.")
+        return None
+ 
+    if not es_plaza_real(matriz[fila][columna]):
+        print("El código de plaza ingresado no existe.")
+        return None
+ 
+    return (fila, columna)
 
 
 def registrar_ingreso_vehiculo(matriz, registros, historial):
@@ -331,7 +322,10 @@ def registrar_ingreso_vehiculo(matriz, registros, historial):
             "fecha_hora": datetime.now(),
         }
     )
-
+    escribir_log(
+        f"Se registró la entrada del vehículo con patente: {registros[patente]['patente']}. "
+        f"Vehiculo: {registros[patente]['tipo_vehiculo']}"
+    )
     print(
         f"\nIngreso registrado. Hora: {registros[patente]['hora_ingreso'].strftime('%H:%M:%S')}\n"
     )
@@ -428,7 +422,10 @@ def registrar_salida_vehiculo(matriz, registros, historial):
             "tarifa": tarifa,
         }
     )
-
+    escribir_log(
+        f"Se registró la salida del vehículo con patente: {registros[patente]['patente']}. " 
+        f"Vehiculo: {registros[patente]['tipo_vehiculo']}"
+    )
     matriz[fila][columna] = ESTADO_LIBRE
     del registros[patente]
 
@@ -451,12 +448,10 @@ def buscar_vehiculo(matriz, registros):
         return
 
     fila, columna = registros[patente]["plaza"]
-    mapa_plazas = generar_mapa_plazas(matriz)
-    codigo_plaza = None
-
-    for codigo, coordenadas in mapa_plazas.items():
-        if coordenadas == (fila, columna):
-            codigo_plaza = codigo
+    
+    letras_columnas = generar_letras_columnas(matriz)
+    letra_columna = letras_columnas.get(columna, "?")
+    codigo_plaza = f"{fila + 1}{letra_columna}"
 
     hora_ingreso = registros[patente]['hora_ingreso']
     if isinstance(hora_ingreso, str):
@@ -563,6 +558,9 @@ def modificar_estado_plaza(matriz, registros):
                     if patente_actual in registros:
                         del registros[patente_actual]
                     matriz[fila][columna] = ESTADO_LIBRE
+                    escribir_log(
+                        f"Se liberó la plaza {plaza}. Pantente: {patente_actual}"
+                    )
                     print("Plaza liberada correctamente")
                     return
 
@@ -575,12 +573,18 @@ def modificar_estado_plaza(matriz, registros):
                     continue
 
                 if patente_actual in registros:
+                    patente_anterior = patente_actual
                     registros[nueva_patente] = registros.pop(patente_actual)
                     registros[nueva_patente]["patente"] = nueva_patente
 
                 matriz[fila][columna] = ESTADO_OCUPADO
                 patente_actual = nueva_patente
-                print(f"Patente modificada correctamente a {nueva_patente}.")
+                escribir_log(
+                    f"Se modificó la patente de la plaza {plaza}. " 
+                    f"Patente anterior: {patente_anterior}, " 
+                    f"patente nueva: {nueva_patente}"
+                )
+                print(f"\nPatente modificada correctamente a {nueva_patente}.")
 
             case 2:
                 nuevo_tipo = (
@@ -594,6 +598,9 @@ def modificar_estado_plaza(matriz, registros):
 
                 if patente_actual in registros:
                     registros[patente_actual]["tipo_vehiculo"] = nuevo_tipo
+                    escribir_log(
+                        f"Se modificó el tipo de vehículo de la plaza {plaza} a {nuevo_tipo} "
+                    )
                     print("Tipo de vehículo modificado correctamente.")
                 else:
                     print("No hay registro activo para esta plaza.")
@@ -611,6 +618,9 @@ def modificar_estado_plaza(matriz, registros):
                     if patente_actual in registros:
                         del registros[patente_actual]
                     matriz[fila][columna] = ESTADO_LIBRE
+                    escribir_log(
+                        f"Se liberó la plaza {plaza}. Pantente: {patente_actual}"
+                    )
                     print("Plaza liberada correctamente.")
                     return
                 else:
@@ -618,46 +628,12 @@ def modificar_estado_plaza(matriz, registros):
                         registros[patente_actual]["estado"] = nuevo_estado
                     matriz[fila][columna] = ESTADO_OCUPADO
                     print(f"Estado modificado correctamente a {nuevo_estado}.")
+                    escribir_log(
+                        f"Se modificó el estado de la plaza {plaza} a {nuevo_estado}"
+                    )
 
             case 4:
                 break
             
             case _:
                 print("Opción inválida.")
-
-def login(admin):
-    if admin is None:
-        usuario = input("Ingrese su nuevo usuario: ").strip()
-        while usuario == "-1" or usuario == "":
-            if usuario == "":
-                print("El usuario no puede estar vacío.")
-            else:
-                print('El usuario no puede ser "-1".')
-            usuario = input("Ingrese su nuevo usuario: ").strip()
-
-        clave = input("Ingrese su nueva clave: ").strip()
-        while clave == "-1" or clave == "":
-            if clave == "":
-                print("La clave no puede estar vacía.")
-            else:
-                print('La clave no puede ser "-1".')
-            clave = input("Ingrese su nueva clave: ").strip()
-
-        admin = {"usuario": usuario, "clave": clave}
-        return admin
-    else:
-        while True:
-            usuario = input("Ingrese su usuario (o -1 para salir): ").strip()
-            if usuario == "-1":
-                return None
-
-            if usuario == admin["usuario"]:
-                while True:
-                    clave = input("Ingrese su clave (o -1 para salir): ").strip()
-                    if clave == "-1":
-                        return None
-                    if clave == admin["clave"]:
-                        return admin
-                    print("Clave incorrecta. Intente de nuevo.")
-            else:
-                print("Usuario incorrecto. Intente de nuevo.")
